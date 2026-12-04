@@ -19,15 +19,89 @@ class YoloDetector:
         self.last_confidence = 0.0
 
     def detect(self, frame):
-        result = self.model(frame, classes=self.class_ids, conf=self.conf, verbose=False)[0]
-        if len(result.boxes) == 0:
-            return None
-        best = result.boxes[int(result.boxes.conf.argmax())]
-        x1, y1, x2, y2 = best.xyxy[0].tolist()
-        self.last_label = self.model.names[int(best.cls)]
-        self.last_confidence = float(best.conf)
-        radius = max(x2 - x1, y2 - y1) / 2
-        return int((x1 + x2) / 2), int((y1 + y2) / 2), int(radius)
+   
+    result = self.model(
+        frame,
+        classes=self.class_ids,
+        conf=self.conf,
+        verbose=False
+    )[0]
+
+    if len(result.boxes) == 0:
+        return None
+
+    best_index = int(result.boxes.conf.argmax())
+    best = result.boxes[best_index]
+
+    x1, y1, x2, y2 = best.xyxy[0].tolist()
+
+    label = self.model.names[int(best.cls)]
+    confidence = float(best.conf)
+
+    x1 = int(x1)
+    y1 = int(y1)
+    x2 = int(x2)
+    y2 = int(y2)
+
+    width = x2 - x1
+    height = y2 - y1
+
+    center_x = (x1 + x2) / 2
+    center_y = (y1 + y2) / 2
+
+    self.last_label = label
+    self.last_confidence = confidence
+
+    return {
+        "label": label,
+        "confidence": confidence,
+        "bbox": [x1, y1, x2, y2],
+        "center": [center_x, center_y],
+        "width": width,
+        "height": height
+    }
+
+
+    result = self.model(
+        frame,
+        classes=self.class_ids,
+        conf=self.conf,
+        verbose=False
+    )[0]
+
+    if len(result.boxes) == 0:
+        return None
+
+    best_index = int(result.boxes.conf.argmax())
+    best = result.boxes[best_index]
+
+    x1, y1, x2, y2 = best.xyxy[0].tolist()
+
+    label = self.model.names[int(best.cls)]
+    confidence = float(best.conf)
+
+    x1 = int(x1)
+    y1 = int(y1)
+    x2 = int(x2)
+    y2 = int(y2)
+
+    width = x2 - x1
+    height = y2 - y1
+
+    center_x = (x1 + x2) / 2
+    center_y = (y1 + y2) / 2
+
+    self.last_label = label
+    self.last_confidence = confidence
+
+    return {
+        "label": label,
+        "confidence": confidence,
+        "bbox": [x1, y1, x2, y2],
+        "center": [center_x, center_y],
+        "width": width,
+        "height": height
+    }
 
 
 if __name__ == "__main__":
