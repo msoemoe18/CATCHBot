@@ -1,0 +1,7 @@
+path: C:/Users/marri/New folder (5)/CATCHBot/data/h2tc_yolo
+
+train: images/train
+val: images/val
+
+names:
+  0: bottle
