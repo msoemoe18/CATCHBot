@@ -1,140 +1,178 @@
 import time
+from pathlib import Path
 
 import cv2
 from ultralytics import YOLO
 
-MODEL_PATH = "yolo11n.pt"  # smallest, fastest YOLO model; downloads automatically the first time
-TARGET_CLASSES = {"sports ball", "bottle", "cup"}
-MIN_CONFIDENCE = 0.35
+
+# Find the main CATCHBot folder automatically.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# Your custom model trained with the H2TC bottle images.
+MODEL_PATH = str(
+    PROJECT_ROOT / "models" / "catchbot_bottle.pt"
+)
+
+# Only detect the class used in your dataset.
+TARGET_CLASSES = {"bottle"}
+
+# Lower value allows more detections but may create false positives.
+MIN_CONFIDENCE = 0.10
 
 
 class YoloDetector:
-    """Deep-learning detector with the same output as detect(): (x, y, radius) or None."""
+    """
+    YOLO detector used by the CATCHBot dashboard.
 
-    def __init__(self, model_path=MODEL_PATH, targets=TARGET_CLASSES, conf=MIN_CONFIDENCE):
+    Returns:
+        (center_x, center_y, radius)
+    """
+
+    def __init__(
+        self,
+        model_path=MODEL_PATH,
+        targets=TARGET_CLASSES,
+        conf=MIN_CONFIDENCE
+    ):
+        if not Path(model_path).exists():
+            raise FileNotFoundError(
+                f"YOLO model was not found:\n{model_path}"
+            )
+
         self.model = YOLO(model_path)
-        self.class_ids = [i for i, name in self.model.names.items() if name in targets]
+
+        self.class_ids = [
+            class_id
+            for class_id, class_name in self.model.names.items()
+            if class_name in targets
+        ]
+
+        if not self.class_ids:
+            raise ValueError(
+                f"None of the target classes {targets} "
+                f"were found in the model.\n"
+                f"Available classes: {self.model.names}"
+            )
+
         self.conf = conf
         self.last_label = None
         self.last_confidence = 0.0
 
     def detect(self, frame):
-   
-    result = self.model(
-        frame,
-        classes=self.class_ids,
-        conf=self.conf,
-        verbose=False
-    )[0]
+        """
+        Detect the highest-confidence bottle in a frame.
 
-    if len(result.boxes) == 0:
-        return None
+        Returns:
+            None if no bottle is detected.
 
-    best_index = int(result.boxes.conf.argmax())
-    best = result.boxes[best_index]
+            Otherwise:
+            (center_x, center_y, radius)
+        """
 
-    x1, y1, x2, y2 = best.xyxy[0].tolist()
+        result = self.model(
+            frame,
+            classes=self.class_ids,
+            conf=self.conf,
+            verbose=False
+        )[0]
 
-    label = self.model.names[int(best.cls)]
-    confidence = float(best.conf)
+        if len(result.boxes) == 0:
+            return None
 
-    x1 = int(x1)
-    y1 = int(y1)
-    x2 = int(x2)
-    y2 = int(y2)
+        best_index = int(result.boxes.conf.argmax())
+        best_box = result.boxes[best_index]
 
-    width = x2 - x1
-    height = y2 - y1
+        x1, y1, x2, y2 = best_box.xyxy[0].tolist()
 
-    center_x = (x1 + x2) / 2
-    center_y = (y1 + y2) / 2
+        self.last_label = self.model.names[
+            int(best_box.cls)
+        ]
 
-    self.last_label = label
-    self.last_confidence = confidence
+        self.last_confidence = float(
+            best_box.conf.item()
+        )
 
-    return {
-        "label": label,
-        "confidence": confidence,
-        "bbox": [x1, y1, x2, y2],
-        "center": [center_x, center_y],
-        "width": width,
-        "height": height
-    }
+        center_x = int((x1 + x2) / 2)
+        center_y = int((y1 + y2) / 2)
 
+        radius = int(
+            max(x2 - x1, y2 - y1) / 2
+        )
 
-    result = self.model(
-        frame,
-        classes=self.class_ids,
-        conf=self.conf,
-        verbose=False
-    )[0]
-
-    if len(result.boxes) == 0:
-        return None
-
-    best_index = int(result.boxes.conf.argmax())
-    best = result.boxes[best_index]
-
-    x1, y1, x2, y2 = best.xyxy[0].tolist()
-
-    label = self.model.names[int(best.cls)]
-    confidence = float(best.conf)
-
-    x1 = int(x1)
-    y1 = int(y1)
-    x2 = int(x2)
-    y2 = int(y2)
-
-    width = x2 - x1
-    height = y2 - y1
-
-    center_x = (x1 + x2) / 2
-    center_y = (y1 + y2) / 2
-
-    self.last_label = label
-    self.last_confidence = confidence
-
-    return {
-        "label": label,
-        "confidence": confidence,
-        "bbox": [x1, y1, x2, y2],
-        "center": [center_x, center_y],
-        "width": width,
-        "height": height
-    }
+        return center_x, center_y, radius
 
 
 if __name__ == "__main__":
     detector = YoloDetector()
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        raise SystemExit("Could not open the camera")
 
-    fps = 0.0
-    last_t = time.perf_counter()
+    camera = cv2.VideoCapture(
+        0,
+        cv2.CAP_DSHOW
+    )
+
+    if not camera.isOpened():
+        raise SystemExit(
+            "Could not open the camera."
+        )
+
+    previous_time = time.perf_counter()
+
     while True:
-        ok, frame = cap.read()
-        if not ok:
+        success, frame = camera.read()
+
+        if not success:
             break
-        t = time.perf_counter()
-        fps = 0.9 * fps + 0.1 * (1.0 / max(t - last_t, 1e-6))
-        last_t = t
+
+        current_time = time.perf_counter()
+        fps = 1.0 / max(
+            current_time - previous_time,
+            1e-6
+        )
+        previous_time = current_time
 
         detection = detector.detect(frame)
+
         if detection is not None:
-            x, y, r = detection
-            cv2.circle(frame, (x, y), r, (0, 255, 0), 2)
-            cv2.putText(frame, f"{detector.last_label} {detector.last_confidence:.2f}",
-                        (x - r, y - r - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-        cv2.putText(frame, f"FPS: {fps:.0f}", (10, 30),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+            x, y, radius = detection
 
-        cv2.imshow("YOLO", frame)
+            cv2.circle(
+                frame,
+                (x, y),
+                radius,
+                (0, 255, 0),
+                2
+            )
+
+            cv2.putText(
+                frame,
+                f"{detector.last_label} "
+                f"{detector.last_confidence:.0%}",
+                (x - 60, y - radius - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (0, 255, 0),
+                2
+            )
+
+        cv2.putText(
+            frame,
+            f"FPS: {fps:.1f}",
+            (10, 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (255, 255, 255),
+            2
+        )
+
+        cv2.imshow(
+            "CATCHBot Custom YOLO Detector",
+            frame
+        )
+
         key = cv2.waitKey(1) & 0xFF
-        if key in (ord("q"), ord("Q"), 27):
-            break
-        if cv2.getWindowProperty("YOLO", cv2.WND_PROP_VISIBLE) < 1:
+
+        if key in (ord("q"), 27):
             break
 
-    cap.release()
+    camera.release()
     cv2.destroyAllWindows()
