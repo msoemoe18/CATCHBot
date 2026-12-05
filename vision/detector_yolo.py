@@ -8,9 +8,17 @@ from ultralytics import YOLO
 # Find the main CATCHBot folder automatically.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-# Your custom model trained with the H2TC bottle images.
+# Custom model trained with the H2TC bottle dataset.
+CUSTOM_MODEL_PATH = PROJECT_ROOT / "models" / "catchbot_bottle.pt"
+
+# Standard YOLO model used as a fallback.
+DEFAULT_MODEL_PATH = PROJECT_ROOT / "yolo11n.pt"
+
+# Prefer the custom-trained model when available.
 MODEL_PATH = str(
-    PROJECT_ROOT / "models" / "catchbot_bottle.pt"
+    CUSTOM_MODEL_PATH
+    if CUSTOM_MODEL_PATH.exists()
+    else DEFAULT_MODEL_PATH
 )
 
 # Only detect the class used in your dataset.
@@ -39,7 +47,11 @@ class YoloDetector:
                 f"YOLO model was not found:\n{model_path}"
             )
 
+        print(f"Loading YOLO model: {model_path}")
+
         self.model = YOLO(model_path)
+
+        print("YOLO model loaded successfully.")
 
         self.class_ids = [
             class_id
@@ -105,10 +117,7 @@ class YoloDetector:
 if __name__ == "__main__":
     detector = YoloDetector()
 
-    camera = cv2.VideoCapture(
-        0,
-        cv2.CAP_DSHOW
-    )
+    camera = cv2.VideoCapture(0)
 
     if not camera.isOpened():
         raise SystemExit(
